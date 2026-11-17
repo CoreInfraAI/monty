@@ -11,7 +11,6 @@ use num_bigint::BigInt;
 use smallvec::smallvec;
 
 use crate::{
-    annotations,
     args::ArgValues,
     asyncio::TaskFutureState,
     builtins::Builtins,
@@ -20,6 +19,7 @@ use crate::{
     exception_private::{ExcType, ExcTypeExt, RunResult, SimpleException},
     expressions::CmpOperator,
     fstring::FormatFloat,
+    function::function_call_attr,
     hash::{HashValue, identity_hash},
     heap::{DropWithContext, Heap, HeapData, HeapId, HeapObjectRead, HeapReadOutput, HeapReader},
     heap_data::heap_payloads,
@@ -838,7 +838,7 @@ impl<'h> PyTrait<'h> for PyValue<'h> {
             Self::Task(value) => task_call_method(value, attr, args, vm),
             Self::Builtin(Builtins::Type(ty)) => ty.call_class_method(attr, args, vm),
             Self::DefFunction(func_id) => {
-                match annotations::function_call_attr(*func_id, None, attr.as_str(vm.interns), args, vm) {
+                match function_call_attr(*func_id, None, attr.as_str(vm.interns), args, vm) {
                     Some(result) => result,
                     None => Err(ExcType::attribute_error(self.py_type_name(vm), attr.as_str(vm.interns))),
                 }
