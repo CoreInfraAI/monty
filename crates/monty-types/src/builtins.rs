@@ -12,7 +12,7 @@ use strum::{Display, EnumString, FromRepr, IntoStaticStr, VariantNames};
 /// Uses strum derives for automatic `Display`, `FromStr`, and `IntoStaticStr` implementations.
 /// All variants serialize to lowercase (e.g., `Print` -> "print").
 /// Explicit discriminants are bytecode operands and identity codes; never change or reuse them.
-#[monty_macros::explicit_discriminants(checksum = 0x363c_1f03_edf2_19af)]
+#[monty_macros::explicit_discriminants(checksum = 0xe67e_72de_5118_2f7a)]
 #[derive(
     Debug,
     Clone,
@@ -51,7 +51,7 @@ pub enum BuiltinsFunctions {
     // complex - handled by Type enum
     // Delattr,
     // dict - handled by Type enum
-    // Dir,
+    // Dir - fork-only, coded below
     Divmod = 5,
     Enumerate = 6,
     // Legacy bytecode operand; new programs resolve filter as a type.
@@ -139,4 +139,7 @@ pub enum BuiltinsFunctions {
     #[strum(serialize = "type.mro")]
     #[serde(rename = "type.mro")]
     TypeMro = 41,
+    /// `dir([object])`. Fork-only builtins take codes from 240 down so upstream's
+    /// sequential codes never collide with them.
+    Dir = 240,
 }
