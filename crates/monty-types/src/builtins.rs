@@ -12,7 +12,7 @@ use strum::{Display, EnumString, FromRepr, IntoStaticStr, VariantNames};
 /// Uses strum derives for automatic `Display`, `FromStr`, and `IntoStaticStr` implementations.
 /// All variants serialize to lowercase (e.g., `Print` -> "print").
 /// Explicit discriminants are bytecode operands and identity codes; never change or reuse them.
-#[monty_macros::explicit_discriminants(checksum = 0xe67e_72de_5118_2f7a)]
+#[monty_macros::explicit_discriminants(checksum = 0x0922_9c7e_61af_1a65)]
 #[derive(
     Debug,
     Clone,
@@ -63,7 +63,7 @@ pub enum BuiltinsFunctions {
     // Globals,
     Hasattr = 9,
     Hash = 10,
-    // Help,
+    // Help - fork-only, coded below
     Hex = 11,
     Id = 12,
     // Input,
@@ -142,4 +142,6 @@ pub enum BuiltinsFunctions {
     /// `dir([object])`. Fork-only builtins take codes from 240 down so upstream's
     /// sequential codes never collide with them.
     Dir = 240,
+    /// Non-interactive `help(object)`, a fork-only builtin like [`Self::Dir`].
+    Help = 239,
 }

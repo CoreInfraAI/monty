@@ -405,7 +405,7 @@ mod tests {
         // Explicit builtin codes are `CallBuiltinFunction` operands; declaration order is free.
         assert_eq!(
             builtin_functions_fingerprint(),
-            0xc3e6_f472_8de7_1008,
+            0x3bc7_ae56_f4ff_be78,
             "BuiltinsFunctions codes changed for dump version {DUMP_VERSION}, actual: {}",
             grouped_hex(builtin_functions_fingerprint())
         );
