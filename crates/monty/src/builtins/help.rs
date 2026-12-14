@@ -1,6 +1,6 @@
 //! Non-interactive help from stored documentation and callable metadata.
 
-use std::{iter, mem};
+use std::{collections::BTreeMap, iter, mem};
 
 use monty_types::PrintStream;
 
@@ -10,7 +10,7 @@ use crate::{
     bytecode::VM,
     defer_drop,
     exception_private::{ExcType, ExcTypeExt, RunResult},
-    heap::{DropGuard, HeapData},
+    heap::HeapData,
     string_builder::StringBuilder,
     types::Dict,
     value::{VALUE_SIZE, Value},
@@ -49,6 +49,8 @@ pub fn builtin_help(vm: &mut VM<'_>, args: ArgValues) -> RunResult<Value> {
         },
     );
     defer_drop!(target, vm);
+    let members = members(target, vm)?;
+    defer_drop!(members, vm);
     let description = describe(target, false, vm)?;
     let mut builder = StringBuilder::new(&vm.heap.tracker);
     builder.push_str("Help on ")?;
@@ -59,8 +61,6 @@ pub fn builtin_help(vm: &mut VM<'_>, args: ArgValues) -> RunResult<Value> {
     let mut output = builder.finish_raw()?;
     append_description(&mut output, &description.name, &description, false, vm)?;
 
-    let members = members(target, vm)?;
-    defer_drop!(members, vm);
     if !members.is_empty() {
         let mut builder = StringBuilder::from_existing(output, &vm.heap.tracker);
         builder.push_str("\nMembers:\n")?;
@@ -125,16 +125,20 @@ fn describe(object: &Value, bound: bool, vm: &mut VM<'_>) -> RunResult<Descripti
                 description.kind = "class";
                 class.name().as_str(vm.interns).clone_into(&mut description.name);
                 description.doc = stored_doc(class.namespace(), vm);
-                let init = class
-                    .namespace()
-                    .get_by_str("__init__", vm.heap, vm.interns)
+                // Like inspect.signature, prefer the nearest constructor, then __new__ on a tie.
+                let constructor = class
+                    .namespaces(vm.heap)
+                    .find_map(|dict| {
+                        dict.get_by_str("__new__", vm.heap, vm.interns)
+                            .or_else(|| dict.get_by_str("__init__", vm.heap, vm.interns))
+                    })
                     .map(|v| v.clone_with_heap(vm));
-                defer_drop!(init, vm);
-                description.signature = match init {
-                    Some(init @ Value::Ref(id)) if matches!(vm.heap.get(*id), HeapData::BoundMethod(_)) => {
-                        describe(init, false, vm)?.signature
+                defer_drop!(constructor, vm);
+                description.signature = match constructor {
+                    Some(method @ Value::Ref(id)) if matches!(vm.heap.get(*id), HeapData::BoundMethod(_)) => {
+                        describe(method, false, vm)?.signature
                     }
-                    Some(init) => function_description(init, true, vm)?.and_then(|description| description.signature),
+                    Some(func) => function_description(func, true, vm)?.and_then(|description| description.signature),
                     None => Some("()".to_owned()),
                 };
             }
@@ -210,37 +214,45 @@ fn member_dict<'v>(object: &Value, vm: &'v VM<'_>) -> Option<&'v Dict> {
             },
             None => Some(module.attrs()),
         },
-        HeapData::Class(class) => Some(class.namespace()),
         HeapData::HostClassType(class) => Some(class.attrs()),
         _ => None,
     }
 }
 
 /// Snapshot values before formatting defaults, whose repr methods may change the namespace.
-fn members(object: &Value, vm: &mut VM<'_>) -> RunResult<Vec<(Value, Value)>> {
-    let Some(dict) = member_dict(object, vm) else {
-        return Ok(Vec::new());
-    };
-    vm.heap
-        .tracker
-        .check_allocation(dict.len().saturating_mul(2 * VALUE_SIZE))?;
-    let mut members = DropGuard::new(Vec::with_capacity(dict.len()), vm);
-    let (items, vm) = members.as_parts_mut();
-    for (index, (key, value)) in member_dict(object, vm)
-        .expect("namespace still exists")
-        .iter()
-        .enumerate()
+fn members(object: &Value, vm: &VM<'_>) -> RunResult<Vec<(Value, Value)>> {
+    if let Value::Ref(id) = object
+        && let HeapData::Class(class) = vm.heap.get(*id)
     {
-        vm.heap.tracker.check_time_every(index)?;
-        if key
-            .as_str(vm)
-            .is_some_and(|name| !name.starts_with('_') || matches!(name, "__init__" | "__call__"))
-        {
-            items.push((key.clone_with_heap(vm.heap), value.clone_with_heap(vm.heap)));
+        collect_members(class.namespaces(vm.heap), vm)
+    } else {
+        collect_members(member_dict(object, vm).into_iter(), vm)
+    }
+}
+
+/// Keep the first definition in MRO order and display the surviving names alphabetically.
+fn collect_members<'a>(namespaces: impl Iterator<Item = &'a Dict>, vm: &'a VM<'_>) -> RunResult<Vec<(Value, Value)>> {
+    let mut visible = BTreeMap::new();
+    for dict in namespaces {
+        vm.heap
+            .tracker
+            .check_allocation(dict.len().saturating_mul(mem::size_of::<(&str, &Value, &Value)>()))?;
+        for (index, (key, value)) in dict.iter().enumerate() {
+            vm.heap.tracker.check_time_every(index)?;
+            if let Some(name) = key.as_str(vm)
+                && (!name.starts_with('_') || matches!(name, "__init__" | "__call__"))
+            {
+                visible.entry(name).or_insert((key, value));
+            }
         }
     }
-    items.sort_unstable_by(|(a, _), (b, _)| a.as_str(vm).cmp(&b.as_str(vm)));
-    Ok(members.into_inner())
+    vm.heap
+        .tracker
+        .check_allocation(visible.len().saturating_mul(2 * VALUE_SIZE))?;
+    Ok(visible
+        .into_values()
+        .map(|(key, value)| (key.clone_with_heap(vm.heap), value.clone_with_heap(vm.heap)))
+        .collect())
 }
 
 fn append_description(

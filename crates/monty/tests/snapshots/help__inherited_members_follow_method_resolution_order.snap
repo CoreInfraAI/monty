@@ -1,0 +1,28 @@
+---
+source: crates/monty/tests/help.rs
+expression: output
+---
+Help on class Child:
+
+Child(value, *, scale=2)
+
+Members:
+    __init__(self, value, *, scale=2)
+        Set the value.
+    read(self, right)
+        Right precedes Root.
+    run(self, left)
+        Left wins.
+    stop(self, child)
+Help on class Child:
+
+Child(value, *, scale=2)
+
+Members:
+    __init__(self, value, *, scale=2)
+        Set the value.
+    read(self, right)
+        Right precedes Root.
+    run(self, left)
+        Left wins.
+    stop(self, child)

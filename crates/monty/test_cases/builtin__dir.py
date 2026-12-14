@@ -94,6 +94,44 @@ assert '__doc__' in dir(obj.run)
 assert obj.run.__doc__ == 'Run a tool.'
 obj.category = 'shadowed'
 assert dir(obj).count('category') == 1
+
+
+# === Inherited class attributes ===
+class Base:
+    shared = 1
+
+    def base_method(self):
+        return 1
+
+
+class Mixin:
+    def mixin_method(self):
+        return 2
+
+
+class Child(Base, Mixin):
+    shared = 2
+
+    def child_method(self):
+        return 3
+
+
+child = Child()
+child.own = 4
+assert [name for name in dir(Child) if not name.startswith('__')] == [
+    'base_method',
+    'child_method',
+    'mixin_method',
+    'shared',
+]
+assert [name for name in dir(child) if not name.startswith('__')] == [
+    'base_method',
+    'child_method',
+    'mixin_method',
+    'own',
+    'shared',
+]
+assert 'child_method' not in dir(Base)
 Tools.new_method = tool
 assert 'new_method' in dir(obj)
 names = dir(obj)

@@ -1,4 +1,4 @@
-use std::fmt::Write;
+use std::{fmt::Write, iter};
 
 use monty_types::MontyUuid;
 use smallvec::smallvec;
@@ -33,10 +33,7 @@ use crate::{
 /// class's own [`HeapId`] is its type identity — `type(x) is Foo` and `isinstance`
 /// work via reference identity, so there is no separate type-id counter.
 ///
-/// Calling a class (`Foo(...)`) constructs an [`Instance`](super::Instance); see
-/// `instantiate_class` in the VM's call module. Inheritance is not yet supported,
-/// but a future `bases: Vec<HeapId>` field would slot in here without disturbing
-/// the rest of the design.
+/// Calling a class (`Foo(...)`) runs `instantiate_class` in the VM's call module.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Class {
     /// Class name (e.g. `Foo`), used for `repr` and `__name__`. Interned for
@@ -116,19 +113,23 @@ impl Class {
         &self.bases
     }
 
-    /// Looks `name` up in this class's namespace, then in each ancestor class's
-    /// in MRO order. Native ancestors carry no namespace, so they are skipped.
+    /// Looks up the first definition of `name` in method resolution order.
     #[must_use]
     pub(crate) fn lookup<'h>(&'h self, name: &str, heap: &'h Heap, interns: &Interns) -> Option<&'h Value> {
-        self.namespace.get_by_str(name, heap, interns).or_else(|| {
-            self.mro.iter().find_map(|ancestor| match ancestor {
-                TypeRef::Class(id) => match heap.get(*id) {
-                    HeapData::Class(class) => class.namespace.get_by_str(name, heap, interns),
-                    _ => None,
-                },
-                TypeRef::Native(_) => None,
-            })
-        })
+        self.namespaces(heap)
+            .find_map(|dict| dict.get_by_str(name, heap, interns))
+    }
+
+    /// This class's namespace followed by its ancestors' in MRO order.
+    /// Native ancestors such as `object` have no stored namespace.
+    pub(crate) fn namespaces<'h>(&'h self, heap: &'h Heap) -> impl Iterator<Item = &'h Dict> {
+        iter::once(&self.namespace).chain(self.mro.iter().filter_map(|ancestor| match ancestor {
+            TypeRef::Class(id) => match heap.get(*id) {
+                HeapData::Class(class) => Some(class.namespace()),
+                _ => None,
+            },
+            TypeRef::Native(_) => None,
+        }))
     }
 
     /// The ancestors after this class in method resolution order, ending at `object`.

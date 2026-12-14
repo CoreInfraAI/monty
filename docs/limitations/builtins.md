@@ -54,11 +54,14 @@ works on classes; see [classes.md](classes.md#inheritance).
 - `help(obj)` prints compact plain text; its layout differs from CPython's `pydoc` output.
     It requires one positional object: interactive `help()` and keyword arguments raise `TypeError`, and string
     topics such as `help('modules')` raise `NotImplementedError`.
-- Signatures are available for user functions, bound user methods, and user class constructors whose `__init__` is a
-    user function or bound user method.
+- Signatures are available for user functions, bound user methods, and user class constructors defined by a user
+    function or bound user method.
+    Class help uses the first class in method resolution order that defines `__new__` or `__init__`, preferring
+    `__new__` when that class defines both.
     Annotations are omitted and are not evaluated.
     Callables without signature metadata, including builtin and host functions, display `Signature unavailable.`
 - Module and class help lists public members, plus `__init__` and `__call__`, one level deep.
+    Class help includes inherited members once per name, in alphabetical order.
     It ignores `__all__`, custom `__dir__` methods, and dynamic attributes.
     Builtin types have no member listing or documentation.
     Host classes list only attributes already supplied on the class.

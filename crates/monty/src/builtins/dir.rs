@@ -10,7 +10,7 @@ use crate::{
     heap::{DropGuard, HeapData},
     intern::StaticStrings,
     sorting::sort_values,
-    types::{Dict, List, host_class::host_class_type, str::allocate_string},
+    types::{Class, Dict, List, host_class::host_class_type, str::allocate_string},
     value::{VALUE_SIZE, Value},
 };
 
@@ -69,13 +69,13 @@ fn object_names(names: &mut Vec<Value>, object: &Value, vm: &VM<'_>) -> RunResul
                 add_static_names(names, &[StaticStrings::DunderDoc, StaticStrings::DunderName], vm)
             }
             HeapData::BoundMethod(_) => add_static_names(names, &[StaticStrings::DunderDoc], vm),
-            HeapData::Class(class) => add_keys(names, class.namespace(), vm),
+            HeapData::Class(class) => add_class_names(names, class, vm),
             HeapData::Instance(instance) => {
                 add_keys(names, instance.attrs(), vm)?;
                 let HeapData::Class(class) = vm.heap.get(instance.class()) else {
                     unreachable!("instance class is a Class")
                 };
-                add_keys(names, class.namespace(), vm)?;
+                add_class_names(names, class, vm)?;
                 reserve_names(names, 1, vm)?;
                 names.push(allocate_string("__class__", vm.heap));
                 Ok(())
@@ -92,6 +92,14 @@ fn object_names(names: &mut Vec<Value>, object: &Value, vm: &VM<'_>) -> RunResul
         },
         _ => Ok(()),
     }
+}
+
+/// Adds the names a class and its ancestors define, in MRO order.
+fn add_class_names(names: &mut Vec<Value>, class: &Class, vm: &VM<'_>) -> RunResult<()> {
+    for dict in class.namespaces(vm.heap) {
+        add_keys(names, dict, vm)?;
+    }
+    Ok(())
 }
 
 fn add_function_names(names: &mut Vec<Value>, vm: &VM<'_>) -> RunResult<()> {

@@ -132,6 +132,62 @@ help(Empty)
 }
 
 #[test]
+fn inherited_members_follow_method_resolution_order() {
+    let output = capture(
+        r#"
+class Root:
+    def __init__(self, value, *, scale=2):
+        """Set the value."""
+    def read(self, root):
+        pass
+    def _hidden(self):
+        pass
+class Left(Root):
+    def run(self, left):
+        """Left wins."""
+class Right(Root):
+    def run(self, right):
+        pass
+    def read(self, right):
+        """Right precedes Root."""
+    def stop(self, right):
+        pass
+class Child(Left, Right):
+    def stop(self, child):
+        pass
+help(Child)
+help(Child(3))
+"#,
+    );
+    assert_snapshot!(output);
+}
+
+#[test]
+fn class_signature_uses_the_nearest_constructor() {
+    let output = capture(
+        r"
+class Base:
+    def __new__(cls, code, /):
+        return object.__new__(cls)
+    def __init__(self, value):
+        pass
+class Inherited(Base):
+    pass
+class Override(Base):
+    def __init__(self, label):
+        pass
+class NewOnly:
+    def __new__(cls, token):
+        return object.__new__(cls)
+help(Inherited)
+help(Override)
+help(NewOnly)
+",
+    );
+    assert_snapshot!(output);
+}
+
+#[test]
 fn class_constructors_preserve_bound_initializer_signatures() {
     let output = capture(
         r#"

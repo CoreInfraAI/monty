@@ -1,0 +1,19 @@
+---
+source: crates/monty/tests/help.rs
+expression: output
+---
+Help on class Inherited:
+
+Inherited(code, /)
+
+Members:
+    __init__(self, value)
+Help on class Override:
+
+Override(label)
+
+Members:
+    __init__(self, label)
+Help on class NewOnly:
+
+NewOnly(token)
